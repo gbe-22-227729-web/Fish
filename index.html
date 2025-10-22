@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>🐠 월척 낚시 클리커 게임</title>
+    <style>
+        /* 기본 스타일 및 배경 */
+        body {
+            font-family: 'Arial', sans-serif;
+            text-align: center;
+            background-color: #bbdefb; /* 시원한 하늘색 (바다) */
+            padding: 20px;
+            color: #333;
+        }
+        #game-container {
+            max-width: 600px;
+            margin: 0 auto;
+            background-color: #e3f2fd; /* 밝은 물결색 */
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.2);
+            border: 3px solid #1e88e5; /* 파란색 테두리 */
+        }
+        
+        /* 점수 표시 */
+        #score-display {
+            font-size: 3.5em; 
+            margin-bottom: 20px;
+            color: #0d47a1; /* 진한 파란색 */
+            font-weight: bold;
+        }
+        
+        /* 클릭 대상 물고기 */
+        #fish-clicker {
+            font-size: 180px; /* 물고기 이모지를 매우 크게 표시 */
+            cursor: pointer;
+            user-select: none;
+            margin: 30px 0;
+            transition: transform 0.1s ease-out;
+        }
+        #fish-clicker:active {
+            transform: scale(0.90); /* 클릭 시 살짝 줄어듦 */
+        }
+        
+        /* 레벨업 버튼 */
+        .upgrade-button {
+            padding: 12px 25px;
+            font-size: 1.1em;
+            cursor: pointer;
+            border: none;
+            border-radius: 8px;
+            transition: background-color 0.3s, transform 0.2s;
+            margin: 10px 0;
+            font-weight: bold;
+            background-color: #26a69a; /* 청록색 */
+            color: white;
+            width: 100%;
+        }
+        .upgrade-button:disabled {
+            background-color: #b2dfdb;
+            cursor: not-allowed;
+        }
+        .upgrade-button:hover:not(:disabled) {
+            background-color: #00897b;
+        }
+
+        /* 버프 알림 배너 스타일 */
+        #buff-banner {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translate(-50%, -100%); 
+            background-color: #ff9800; /* 주황색 */
+            color: white;
+            padding: 15px 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4);
+            font-size: 1.5em;
+            font-weight: bold;
+            z-index: 2000; /* 가장 위에 오도록 */
+            transition: transform 0.5s ease-out;
+        }
+        #buff-banner.show {
+            transform: translate(-50%, 0);
+        }
+
+        /* 월척 특수 효과 (화면 전체 돌고래) */
+        #jackpot-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8); /* 반투명 배경 */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            opacity: 0;
+            transition: opacity 0.5s ease;
+            pointer-events: none; /* 클릭 방지 */
+        }
+        #jackpot-overlay.visible {
+            opacity: 1;
+        }
+        #jackpot-dolphin {
+            font-size: 80vh; /* 화면의 80% 크기 */
+            text-shadow: 0 0 30px #ffffff;
+            animation: pulse 1s infinite alternate;
+        }
+        @keyframes pulse {
+            from { transform: scale(0.95); }
+            to { transform: scale(1.05); }
+        }
+
+        .info-text {
+            font-size: 1.1em;
+            color: #555;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+        
+        hr {
+            border: 0;
+            height: 1px;
+            background-image: linear-gradient(to right, rgba(0, 0, 0, 0), #1e88e5, rgba(0, 0, 0, 0));
+            margin: 20px 0;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <h1>🐳 바다 낚시 클리커 🎣</h1>
+        <div id="score-display">클릭: <span id="click-count">0</span></div>
+
+        <div id="fish-clicker">🐠</div>
+        
+        <hr>
+
+        <div class="info-text">현재 월척 레벨: <span id="level-display">1</span> / 20</div>
+        <div class="info-text">다음 월척 목표: <span id="jackpot-target-display">1000</span>회 클릭</div>
+        <div class="info-text">현재 월척까지 남은 횟수: <span id="clicks-to-jackpot">0</span>회</div>
+
+        <hr>
+        <h2>레벨업 (월척 확률 개선)</h2>
+
+        <button class="upgrade-button" id="level-up-btn">
+            월척 레벨 <span id="current-level-btn">1</span> -> <span id="next-level-btn">2</span> 업그레이드
+            <br>
+            <small>비용: <span id="level-cost-display">1000</span> 클릭 | 월척 횟수 <span id="reduction-amount">50</span>회 감소</small>
+        </button>
+    </div>
+    
+    <div id="buff-banner"></div>
+
+    <div id="jackpot-overlay">
+        <span id="jackpot-dolphin">🐬</span>
+    </div>
+
+    <script>
+        // --- 1. 변수 설정 ---
+        let clickCount = 0;             // 현재 점수 (클릭 횟수 = 점수)
+        let jackpotLevel = 1;           // 현재 월척 레벨 (최대 20)
+        let jackpotCost = 1000;         // 다음 레벨업 비용
+        const MAX_LEVEL = 20;           // 최대 레벨
+        const BASE_JACKPOT_INTERVAL = 1000; // 기본 월척 간격 (1000회)
+        const REDUCTION_PER_LEVEL = 50; // 레벨당 감소 횟수 (50회)
+        const BUFF_CLICKS = 50;         // 월척 버프 클릭 횟수 (50개)
+
+        let clicksSinceLastJackpot = 0; // 마지막 월척 후 클릭 횟수
+        let currentJackpotInterval = BASE_JACKPOT_INTERVAL; // 현재 월척 간격 (레벨에 따라 변함)
+        
+        // DOM 요소들
+        const clickCountDisplay = document.getElementById('click-count');
+        const levelDisplay = document.getElementById('level-display');
+        const jackpotTargetDisplay = document.getElementById('jackpot-target-display');
+        const clicksToJackpotDisplay = document.getElementById('clicks-to-jackpot');
+        const fishClicker = document.getElementById('fish-clicker');
+        const buffBanner = document.getElementById('buff-banner');
+        const jackpotOverlay = document.getElementById('jackpot-overlay');
+        const levelUpButton = document.getElementById('level-up-btn');
+        const levelCostDisplay = document.getElementById('level-cost-display');
+        const currentLevelBtnDisplay = document.getElementById('current-level-btn');
+        const nextLevelBtnDisplay = document.getElementById('next-level-btn');
+
+
+        // --- 2. 함수 정의 ---
+
+        // A. 화면 업데이트
+        function updateDisplay() {
+            clickCountDisplay.textContent = clickCount.toLocaleString();
+            levelDisplay.textContent = jackpotLevel;
+            jackpotTargetDisplay.textContent = currentJackpotInterval;
+            clicksToJackpotDisplay.textContent = Math.max(0, currentJackpotInterval - clicksSinceLastJackpot);
+            
+            // 레벨업 버튼 업데이트
+            if (jackpotLevel >= MAX_LEVEL) {
+                levelUpButton.textContent = "최대 레벨 도달! (20)";
+                levelUpButton.disabled = true;
+            } else {
+                levelUpButton.disabled = clickCount < jackpotCost;
+                levelCostDisplay.textContent = jackpotCost.toLocaleString();
+                currentLevelBtnDisplay.textContent = jackpotLevel;
+                nextLevelBtnDisplay.textContent = jackpotLevel + 1;
+            }
+        }
+        
+        // B. 월척 배너 표시
+        function showBuffBanner(message) {
+            buffBanner.textContent = message;
+            buffBanner.classList.add('show');
+            
+            // 돌고래 오버레이 표시 (화면 가리기)
+            jackpotOverlay.classList.add('visible');
+
+            setTimeout(() => {
+                buffBanner.classList.remove('show');
+            }, 2500); // 2.5초 후 배너 사라짐
+            
+            setTimeout(() => {
+                 jackpotOverlay.classList.remove('visible');
+            }, 3000); // 3초 후 돌고래 사라짐
+        }
+
+        // C. 월척 발동 로직
+        function activateJackpot() {
+            // 50개 누르는 효과 (50회 클릭 점수 추가)
+            clickCount += BUFF_CLICKS; 
+            
+            showBuffBanner(`🎉 월척이요! 한 번에 ${BUFF_CLICKS} 클릭 획득!`);
+            
+            // 카운터 초기화
+            clicksSinceLastJackpot = 0;
+            // 다음 월척 간격은 랜덤하게 설정 (현재 간격의 80% ~ 120% 사이)
+            const randomFactor = (Math.random() * 0.4) + 0.8; // 0.8 ~ 1.2
+            currentJackpotInterval = Math.max(50, Math.floor(currentJackpotInterval * randomFactor));
+            
+            updateDisplay();
+        }
+
+        // D. 물고기 클릭 함수 (메인 로직)
+        function clickFish() {
+            clickCount++; // 점수 1 증가
+            clicksSinceLastJackpot++;
+
+            // 월척 발동 체크
+            if (clicksSinceLastJackpot >= currentJackpotInterval) {
+                activateJackpot();
+            }
+            
+            updateDisplay();
+        }
+
+        // E. 레벨업 구매
+        function buyLevelUp() {
+            if (jackpotLevel < MAX_LEVEL && clickCount >= jackpotCost) {
+                clickCount -= jackpotCost;
+                jackpotLevel++;
+                
+                // 다음 레벨업 비용 계산: 현재 레벨 * 1000 + 기본 비용 (예시)
+                jackpotCost = (jackpotLevel * 1000) + 1000;
+                
+                // 월척 간격 감소 (50회)
+                const newInterval = BASE_JACKPOT_INTERVAL - ((jackpotLevel - 1) * REDUCTION_PER_LEVEL);
+                
+                // 새로운 월척 간격 설정 (현재 간격이 새로운 최대치보다 클 경우에만 조정)
+                if (currentJackpotInterval > newInterval) {
+                    currentJackpotInterval = newInterval;
+                }
+                
+                // 20레벨 달성 시 최소 간격 50회로 보정
+                if (jackpotLevel === MAX_LEVEL) {
+                     currentJackpotInterval = 50; 
+                }
+
+                showBuffBanner(`레벨업 성공! 이제 월척이 ${newInterval}회 이내로 잡힙니다.`);
+                
+                updateDisplay();
+            }
+        }
+
+
+        // --- 3. 초기 설정 및 이벤트 리스너 ---
+        
+        // 초기 월척 간격 설정
+        currentJackpotInterval = BASE_JACKPOT_INTERVAL;
+        
+        // 초기 화면 업데이트
+        updateDisplay();
+        
+        // 이벤트 리스너 연결
+        fishClicker.addEventListener('click', clickFish);
+        levelUpButton.addEventListener('click', buyLevelUp);
+
+    </script>
+</body>
+</html>
